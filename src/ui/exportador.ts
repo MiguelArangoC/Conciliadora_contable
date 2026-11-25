@@ -7,6 +7,7 @@ import {
   ResumenConciliacion,
 } from '../motor/tipos';
 import { formatearCentavosACOP } from './formato';
+import { formatearEtiquetaFila } from '../motor/utilidades';
 
 /**
  * Genera y descarga un archivo CSV compatible con Excel (con BOM UTF-8 y separador adecuado).
@@ -144,8 +145,8 @@ function agregarHojaResumen(
   });
   sheet.addRow({
     metrica: '% Conciliado (por cantidad)',
-    auxiliar: `${pctAux.toFixed(2)} %`,
-    extracto: `${pctExt.toFixed(2)} %`,
+    auxiliar: `${pctAux.toFixed(2).replace('.', ',')} %`,
+    extracto: `${pctExt.toFixed(2).replace('.', ',')} %`,
   });
   sheet.addRow({
     metrica: 'Total Valor (COP)',
@@ -249,10 +250,6 @@ function estilizarEncabezado(sheet: ExcelJS.Worksheet): void {
     pattern: 'solid',
     fgColor: { argb: 'FFE2E8F0' },
   };
-}
-
-function formatearEtiquetaFila(origen: 'auxiliar' | 'extracto', filaOrigen: number): string {
-  return `${origen === 'auxiliar' ? 'L' : 'E'}${String(filaOrigen).padStart(2, '0')}`;
 }
 
 function escaparCSV(valor: string): string {

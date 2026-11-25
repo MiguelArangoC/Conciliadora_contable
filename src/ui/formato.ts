@@ -19,5 +19,5 @@ export function formatearCentavosACOP(centavos: number, incluirDecimales = true)
 }
 
 export function formatearPorcentaje(porcentaje: number): string {
-  return `${porcentaje.toFixed(1)}%`;
+  return `${porcentaje.toFixed(2).replace('.', ',')} %`;
 }

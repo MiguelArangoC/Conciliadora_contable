@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useApp } from '../../estado/AppContext';
 import { TipoSugerencia } from '../../motor/tipos';
 import { formatearCentavosACOP } from '../formato';
+import { formatearEtiquetaFila } from '../../motor/utilidades';
 import { exportarPendientesACSV, exportarPendientesAXLSX } from '../exportador';
 import { Download, FileSpreadsheet, Filter, AlertCircle, Info } from 'lucide-react';
 
@@ -169,7 +170,10 @@ export const VistaNoEmparejados: React.FC = () => {
             <tbody>
               {pendientesFiltrados.map((item, idx) => {
                 const infoSugerencia = obtenerEtiquetaSugerencia(item.sugerencia.tipo);
-                const etiquetaFila = `${item.partida.origen === 'auxiliar' ? 'L' : 'E'}${String(item.partida.filaOrigen).padStart(2, '0')}`;
+                const etiquetaFila = formatearEtiquetaFila(
+                  item.partida.origen,
+                  item.partida.filaOrigen
+                );
 
                 return (
                   <tr key={`${item.partida.id}-${idx}`}>

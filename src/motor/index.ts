@@ -4,6 +4,7 @@
  */
 
 export * from './tipos';
+export * from './utilidades';
 export * from './lector';
 export * from './normalizador';
 export * from './emparejador';

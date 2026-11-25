@@ -1,7 +1,7 @@
 import React from 'react';
 import { OrigenPartida, ParejaConciliada, PartidaInvalida, PartidaPendiente, PartidaRaw } from '../../motor/tipos';
 import { useApp } from '../../estado/AppContext';
-import { Check, Clock, AlertCircle } from 'lucide-react';
+import { Check, Clock, AlertCircle, Upload } from 'lucide-react';
 
 interface TablaPartidasProps {
   readonly origen: OrigenPartida;
@@ -13,6 +13,7 @@ interface TablaPartidasProps {
   readonly partidaSeleccionadaId?: string;
   readonly onSeleccionarPartida: (id: string) => void;
   readonly onAbrirPegar: () => void;
+  readonly onAbrirArchivo: () => void;
   readonly onLimpiar: () => void;
 }
 
@@ -26,6 +27,7 @@ export const TablaPartidas: React.FC<TablaPartidasProps> = ({
   partidaSeleccionadaId,
   onSeleccionarPartida,
   onAbrirPegar,
+  onAbrirArchivo,
   onLimpiar,
 }) => {
   const { estado } = useApp();
@@ -68,6 +70,10 @@ export const TablaPartidas: React.FC<TablaPartidasProps> = ({
           </span>
         </div>
         <div className="columna-acciones">
+          <button type="button" className="btn-secondary" onClick={onAbrirArchivo}>
+            <Upload size={14} />
+            <span>Subir Excel</span>
+          </button>
           <button type="button" className="btn-secondary" onClick={onAbrirPegar}>
             Pegar datos
           </button>
@@ -83,11 +89,17 @@ export const TablaPartidas: React.FC<TablaPartidasProps> = ({
         <div style={{ padding: '3rem 1.5rem', textAlign: 'center', color: '#64748b' }}>
           <p style={{ fontWeight: 600, marginBottom: '0.5rem' }}>No hay datos cargados</p>
           <p style={{ fontSize: '0.85rem', marginBottom: '1.25rem' }}>
-            Pega datos copiados desde Excel, CSV o texto tabulado.
+            Sube un archivo Excel (.xlsx / .csv) o pega las celdas directamente desde Excel.
           </p>
-          <button type="button" className="btn-primary" onClick={onAbrirPegar}>
-            Pegar datos
-          </button>
+          <div style={{ display: 'flex', justifyContent: 'center', gap: '0.75rem' }}>
+            <button type="button" className="btn-primary" onClick={onAbrirArchivo}>
+              <Upload size={15} />
+              <span>Subir Excel / CSV</span>
+            </button>
+            <button type="button" className="btn-secondary" onClick={onAbrirPegar}>
+              Pegar datos
+            </button>
+          </div>
         </div>
       ) : (
         <div className="tabla-contenedor">
@@ -102,7 +114,7 @@ export const TablaPartidas: React.FC<TablaPartidasProps> = ({
               </tr>
             </thead>
             <tbody>
-              {partidasRaw.map((raw, idx) => {
+              {partidasRaw.map((raw) => {
                 const pareja = parejaPorPartidaId.get(raw.id);
                 const pendiente = pendientePorPartidaId.get(raw.id);
                 const invalida = invalidaPorId.get(raw.id);
@@ -136,7 +148,7 @@ export const TablaPartidas: React.FC<TablaPartidasProps> = ({
                       }
                     }}
                   >
-                    <td style={{ color: '#94a3b8', fontSize: '0.75rem' }}>{idx + 1}</td>
+                    <td style={{ color: '#94a3b8', fontSize: '0.75rem' }}>{raw.filaOrigen}</td>
                     <td>
                       {esConciliada && (
                         <span className="badge badge-conciliado" title="Conciliado 1 a 1">

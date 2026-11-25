@@ -1,51 +1,40 @@
 import React, { useState } from 'react';
 import { OrigenPartida } from '../../motor/tipos';
-import { detectarDelimitador } from '../../motor/lector';
+import { detectarDelimitador, MapeoColumnas } from '../../motor/lector';
+import { SelectorMapeoYPrevia } from './SelectorMapeoYPrevia';
 import { X, Check } from 'lucide-react';
 
 interface DialogoPegarProps {
   readonly origen: OrigenPartida;
   readonly onCerrar: () => void;
-  readonly onGuardar: (texto: string, mapeo?: {
-    indiceColumnaFecha: number;
-    indiceColumnaValor: number;
-    indiceColumnaDescripcion: number;
-    tieneEncabezado: boolean;
-  }) => void;
+  readonly onGuardar: (texto: string, mapeo?: MapeoColumnas) => void;
 }
+
+const MAPEO_INICIAL: Required<MapeoColumnas> = {
+  indiceColumnaFecha: 0,
+  indiceColumnaValor: 1,
+  indiceColumnaDescripcion: 2,
+  tieneEncabezado: true,
+};
 
 export const DialogoPegar: React.FC<DialogoPegarProps> = ({ origen, onCerrar, onGuardar }) => {
   const [texto, setTexto] = useState('');
-  const [tieneEncabezado, setTieneEncabezado] = useState(true);
-  const [colFecha, setColFecha] = useState(0);
-  const [colValor, setColValor] = useState(1);
-  const [colDescripcion, setColDescripcion] = useState(2);
   const [mostrarOpcionesAvanzadas, setMostrarOpcionesAvanzadas] = useState(false);
+  const [mapeo, setMapeo] = useState<Required<MapeoColumnas>>(MAPEO_INICIAL);
 
   const tituloLado = origen === 'auxiliar' ? 'Auxiliar Contable' : 'Extracto Bancario';
-
   const lineas = texto
     .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
+    .map((linea) => linea.trim())
+    .filter((linea) => linea.length > 0);
 
   const delimitador = texto ? detectarDelimitador(texto) : '\t';
-  const filasMuestra = lineas.slice(0, 4).map((l) => l.split(delimitador));
-  const maxColumnas = Math.max(...filasMuestra.map((f) => f.length), 3);
+  const filasMuestra = lineas.slice(0, 4).map((linea) => linea.split(delimitador));
+  const maxColumnas = Math.max(...filasMuestra.map((fila) => fila.length), 3);
 
   const manejarGuardar = () => {
     if (!texto.trim()) return;
-
-    if (mostrarOpcionesAvanzadas) {
-      onGuardar(texto, {
-        indiceColumnaFecha: colFecha,
-        indiceColumnaValor: colValor,
-        indiceColumnaDescripcion: colDescripcion,
-        tieneEncabezado,
-      });
-    } else {
-      onGuardar(texto);
-    }
+    onGuardar(texto, mostrarOpcionesAvanzadas ? mapeo : undefined);
     onCerrar();
   };
 
@@ -107,96 +96,20 @@ export const DialogoPegar: React.FC<DialogoPegarProps> = ({ origen, onCerrar, on
             className="textarea-pegar"
             placeholder="Ejemplo:&#10;25/11/2026	500.000	Pago factura proveedor&#10;26/11/2026	-120.000	Retención en la fuente"
             value={texto}
-            onChange={(e) => setTexto(e.target.value)}
+            onChange={(evento) => setTexto(evento.target.value)}
             autoFocus
           />
 
           {lineas.length > 0 && (
-            <div style={{ background: '#f8fafc', padding: '0.75rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#334155' }}>
-                  Vista previa ({lineas.length} filas detectadas)
-                </span>
-                <button
-                  type="button"
-                  style={{ background: 'none', border: 'none', color: '#0284c7', fontSize: '0.8rem', cursor: 'pointer' }}
-                  onClick={() => setMostrarOpcionesAvanzadas(!mostrarOpcionesAvanzadas)}
-                >
-                  {mostrarOpcionesAvanzadas ? 'Ocultar mapeo de columnas' : 'Ajustar columnas manualmente'}
-                </button>
-              </div>
-
-              {mostrarOpcionesAvanzadas && (
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.5rem', marginBottom: '0.75rem' }}>
-                  <label style={{ fontSize: '0.75rem', fontWeight: 600 }}>
-                    Col. Fecha:
-                    <select
-                      className="campo-select"
-                      style={{ width: '100%', marginTop: '0.2rem' }}
-                      value={colFecha}
-                      onChange={(e) => setColFecha(Number(e.target.value))}
-                    >
-                      {Array.from({ length: maxColumnas }).map((_, i) => (
-                        <option key={i} value={i}>Columna {i + 1}</option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label style={{ fontSize: '0.75rem', fontWeight: 600 }}>
-                    Col. Valor:
-                    <select
-                      className="campo-select"
-                      style={{ width: '100%', marginTop: '0.2rem' }}
-                      value={colValor}
-                      onChange={(e) => setColValor(Number(e.target.value))}
-                    >
-                      {Array.from({ length: maxColumnas }).map((_, i) => (
-                        <option key={i} value={i}>Columna {i + 1}</option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label style={{ fontSize: '0.75rem', fontWeight: 600 }}>
-                    Col. Descripción:
-                    <select
-                      className="campo-select"
-                      style={{ width: '100%', marginTop: '0.2rem' }}
-                      value={colDescripcion}
-                      onChange={(e) => setColDescripcion(Number(e.target.value))}
-                    >
-                      {Array.from({ length: maxColumnas }).map((_, i) => (
-                        <option key={i} value={i}>Columna {i + 1}</option>
-                      ))}
-                    </select>
-                  </label>
-
-                  <label style={{ fontSize: '0.75rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.35rem', marginTop: '1.2rem' }}>
-                    <input
-                      type="checkbox"
-                      checked={tieneEncabezado}
-                      onChange={(e) => setTieneEncabezado(e.target.checked)}
-                    />
-                    Tiene título
-                  </label>
-                </div>
-              )}
-
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', fontSize: '0.75rem', borderCollapse: 'collapse' }}>
-                  <tbody>
-                    {filasMuestra.map((fila, fIdx) => (
-                      <tr key={fIdx} style={{ borderBottom: '1px solid #e2e8f0' }}>
-                        {fila.map((celda, cIdx) => (
-                          <td key={cIdx} style={{ padding: '0.3rem 0.5rem', whiteSpace: 'nowrap' }}>
-                            {celda || '—'}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <SelectorMapeoYPrevia
+              filasMuestra={filasMuestra}
+              maxColumnas={maxColumnas}
+              mostrarMapeo={mostrarOpcionesAvanzadas}
+              onToggleMapeo={() => setMostrarOpcionesAvanzadas(!mostrarOpcionesAvanzadas)}
+              mapeo={mapeo}
+              onChangeMapeo={setMapeo}
+              resumenConteo={`Vista previa (${lineas.length} filas detectadas)`}
+            />
           )}
         </div>
 

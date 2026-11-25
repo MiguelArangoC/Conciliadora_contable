@@ -3,10 +3,38 @@ import {
   PartidaValida,
   Sugerencia,
 } from './tipos';
+import { agruparPorValor, formatearEtiquetaFila } from './utilidades';
+
+export interface ParametrosSugerencias {
+  readonly pendientesAuxiliar: readonly PartidaValida[];
+  readonly pendientesExtracto: readonly PartidaValida[];
+  readonly palabrasClaveCargos: readonly string[];
+  readonly toleranciaDias: number;
+}
 
 export interface ResultadoSugerencias {
   readonly auxiliar: readonly PartidaPendiente[];
   readonly extracto: readonly PartidaPendiente[];
+}
+
+interface ContextoEvaluacionDirecta {
+  readonly partidas: readonly PartidaValida[];
+  readonly indiceOpuestosPorValor: Map<number, PartidaValida[]>;
+  readonly palabrasClaveCargos: readonly string[];
+  readonly toleranciaDias: number;
+  readonly sugerenciasPorId: Map<string, Sugerencia>;
+}
+
+interface ContextoCombinacion {
+  readonly ladoObjetivo: readonly PartidaValida[];
+  readonly ladoOpuestos: readonly PartidaValida[];
+  readonly sugerenciasPorId: Map<string, Sugerencia>;
+}
+
+interface BusquedaSuma {
+  readonly partidas: readonly PartidaValida[];
+  readonly objetivoCentavos: number;
+  readonly cantidadElementos: number;
 }
 
 const VENTANA_MAXIMA_DIAS_COMBINACION = 60;
@@ -21,86 +49,91 @@ const MAX_CANDIDATOS_COMBINACION = 16;
  * 4. Sin sugerencia
  */
 export function generarSugerenciasParaPendientes(
-  pendientesAuxiliar: readonly PartidaValida[],
-  pendientesExtracto: readonly PartidaValida[],
-  palabrasClaveCargos: readonly string[],
-  toleranciaDias: number
+  parametros: ParametrosSugerencias
 ): ResultadoSugerencias {
-  const sugerenciasPorId = new Map<string, Sugerencia>();
+  const {
+    pendientesAuxiliar,
+    pendientesExtracto,
+    palabrasClaveCargos,
+    toleranciaDias,
+  } = parametros;
 
+  const sugerenciasPorId = new Map<string, Sugerencia>();
   const indiceAuxiliarPorValor = agruparPorValor(pendientesAuxiliar);
   const indiceExtractoPorValor = agruparPorValor(pendientesExtracto);
 
-  // Fase 1: Evaluar prioridades 1 y 2 (cargo bancario y fuera de tolerancia)
-  evaluarPrioridadesDirectas(
-    pendientesAuxiliar,
-    indiceExtractoPorValor,
+  evaluarPrioridadesDirectas({
+    partidas: pendientesAuxiliar,
+    indiceOpuestosPorValor: indiceExtractoPorValor,
     palabrasClaveCargos,
     toleranciaDias,
-    sugerenciasPorId
-  );
-  evaluarPrioridadesDirectas(
-    pendientesExtracto,
-    indiceAuxiliarPorValor,
+    sugerenciasPorId,
+  });
+
+  evaluarPrioridadesDirectas({
+    partidas: pendientesExtracto,
+    indiceOpuestosPorValor: indiceAuxiliarPorValor,
     palabrasClaveCargos,
     toleranciaDias,
-    sugerenciasPorId
-  );
+    sugerenciasPorId,
+  });
 
-  // Fase 2: Evaluar combinaciones 1 a varios (prioridad 3) y propagar bidireccionalmente
-  evaluarCombinacionesBidireccionales(pendientesExtracto, pendientesAuxiliar, sugerenciasPorId);
-  evaluarCombinacionesBidireccionales(pendientesAuxiliar, pendientesExtracto, sugerenciasPorId);
+  evaluarCombinacionesBidireccionales({
+    ladoObjetivo: pendientesExtracto,
+    ladoOpuestos: pendientesAuxiliar,
+    sugerenciasPorId,
+  });
 
-  // Fase 3: Ensamblar resultados con fallback a "sin_sugerencia"
-  const auxiliar = ensamblarPendientes(pendientesAuxiliar, sugerenciasPorId);
-  const extracto = ensamblarPendientes(pendientesExtracto, sugerenciasPorId);
+  evaluarCombinacionesBidireccionales({
+    ladoObjetivo: pendientesAuxiliar,
+    ladoOpuestos: pendientesExtracto,
+    sugerenciasPorId,
+  });
 
-  return { auxiliar, extracto };
+  return {
+    auxiliar: ensamblarPendientes(pendientesAuxiliar, sugerenciasPorId),
+    extracto: ensamblarPendientes(pendientesExtracto, sugerenciasPorId),
+  };
 }
 
-function evaluarPrioridadesDirectas(
-  partidas: readonly PartidaValida[],
-  indiceOpuestosPorValor: Map<number, PartidaValida[]>,
-  palabrasClaveCargos: readonly string[],
-  toleranciaDias: number,
-  sugerenciasPorId: Map<string, Sugerencia>
-): void {
-  for (const partida of partidas) {
-    const coincidenciaCargo = buscarPalabraClaveCargo(partida.descripcion, palabrasClaveCargos);
+function evaluarPrioridadesDirectas(contexto: ContextoEvaluacionDirecta): void {
+  for (const partida of contexto.partidas) {
+    const coincidenciaCargo = buscarPalabraClaveCargo(
+      partida.descripcion,
+      contexto.palabrasClaveCargos
+    );
     if (coincidenciaCargo) {
-      sugerenciasPorId.set(partida.id, {
+      contexto.sugerenciasPorId.set(partida.id, {
         tipo: 'probable_cargo_bancario',
         descripcion: `Probable cargo bancario detectado por palabra clave "${coincidenciaCargo}".`,
       });
       continue;
     }
 
-    const candidatoFueraTolerancia = buscarCoincidenciaFueraDeToleranciaIndexada(
+    const candidatoFueraTolerancia = buscarCoincidenciaFueraDeTolerancia(
       partida,
-      indiceOpuestosPorValor,
-      toleranciaDias
+      contexto
     );
     if (candidatoFueraTolerancia) {
-      const delta = Math.abs(partida.diasEpoch - candidatoFueraTolerancia.diasEpoch);
-      sugerenciasPorId.set(partida.id, {
+      const diferenciaDias = Math.abs(
+        partida.diasEpoch - candidatoFueraTolerancia.diasEpoch
+      );
+      contexto.sugerenciasPorId.set(partida.id, {
         tipo: 'fuera_de_tolerancia',
-        descripcion: `Mismo importe encontrado en el otro lado a ${delta} días (excede tolerancia de ${toleranciaDias} días).`,
+        descripcion: `Mismo importe encontrado en el otro lado a ${diferenciaDias} días (excede tolerancia de ${contexto.toleranciaDias} días).`,
         partidasRelacionadasIds: [candidatoFueraTolerancia.id],
       });
     }
   }
 }
 
-function evaluarCombinacionesBidireccionales(
-  ladoObjetivo: readonly PartidaValida[],
-  ladoOpuestos: readonly PartidaValida[],
-  sugerenciasPorId: Map<string, Sugerencia>
-): void {
-  // Solo usar como candidatos opuestos aquellos que no tengan ya una sugerencia de mayor prioridad
-  const opuestosDisponibles = ladoOpuestos.filter((p) => !sugerenciasPorId.has(p.id));
+function evaluarCombinacionesBidireccionales(contexto: ContextoCombinacion): void {
+  const opuestosDisponibles = contexto.ladoOpuestos.filter(
+    (opuesto) => !contexto.sugerenciasPorId.has(opuesto.id)
+  );
 
-  for (const objetivo of ladoObjetivo) {
-    if (sugerenciasPorId.has(objetivo.id)) {
+  for (const objetivo of contexto.ladoObjetivo) {
+    if (contexto.sugerenciasPorId.has(objetivo.id)) {
       continue;
     }
 
@@ -109,26 +142,33 @@ function evaluarCombinacionesBidireccionales(
       continue;
     }
 
-    const idsCombinacion = combinacion.map((p) => p.id);
-    sugerenciasPorId.set(objetivo.id, {
-      tipo: 'combinacion_uno_a_varios',
-      descripcion: `Posible combinación: la suma de ${combinacion.length} partidas del otro lado coincide exactamente.`,
-      partidasRelacionadasIds: idsCombinacion,
-    });
+    registrarCombinacionEnMapa(objetivo, combinacion, contexto.sugerenciasPorId);
+  }
+}
 
-    // Propagar la sugerencia a cada componente de la combinación
-    const etiquetaObjetivo = `${objetivo.origen === 'auxiliar' ? 'L' : 'E'}${String(objetivo.filaOrigen).padStart(2, '0')}`;
-    const cantidadOtras = combinacion.length - 1;
-    const textoOtras =
-      cantidadOtras === 1 ? 'otra partida' : `otras ${cantidadOtras} partidas`;
-    for (const miembro of combinacion) {
-      if (!sugerenciasPorId.has(miembro.id)) {
-        sugerenciasPorId.set(miembro.id, {
-          tipo: 'combinacion_uno_a_varios',
-          descripcion: `Posible combinación con ${etiquetaObjetivo} (junto a ${textoOtras}).`,
-          partidasRelacionadasIds: [objetivo.id],
-        });
-      }
+function registrarCombinacionEnMapa(
+  objetivo: PartidaValida,
+  combinacion: readonly PartidaValida[],
+  sugerenciasPorId: Map<string, Sugerencia>
+): void {
+  sugerenciasPorId.set(objetivo.id, {
+    tipo: 'combinacion_uno_a_varios',
+    descripcion: `Posible combinación: la suma de ${combinacion.length} partidas del otro lado coincide exactamente.`,
+    partidasRelacionadasIds: combinacion.map((miembro) => miembro.id),
+  });
+
+  const etiquetaObjetivo = formatearEtiquetaFila(objetivo.origen, objetivo.filaOrigen);
+  const cantidadOtras = combinacion.length - 1;
+  const textoOtras =
+    cantidadOtras === 1 ? 'otra partida' : `otras ${cantidadOtras} partidas`;
+
+  for (const miembro of combinacion) {
+    if (!sugerenciasPorId.has(miembro.id)) {
+      sugerenciasPorId.set(miembro.id, {
+        tipo: 'combinacion_uno_a_varios',
+        descripcion: `Posible combinación con ${etiquetaObjetivo} (junto a ${textoOtras}).`,
+        partidasRelacionadasIds: [objetivo.id],
+      });
     }
   }
 }
@@ -146,19 +186,6 @@ function ensamblarPendientes(
   }));
 }
 
-function agruparPorValor(partidas: readonly PartidaValida[]): Map<number, PartidaValida[]> {
-  const mapa = new Map<number, PartidaValida[]>();
-  for (const partida of partidas) {
-    const lista = mapa.get(partida.valorComparacionCentavos);
-    if (lista) {
-      lista.push(partida);
-    } else {
-      mapa.set(partida.valorComparacionCentavos, [partida]);
-    }
-  }
-  return mapa;
-}
-
 function quitarTildes(texto: string): string {
   return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
@@ -170,22 +197,23 @@ function buscarPalabraClaveCargo(
   if (!descripcion) {
     return undefined;
   }
-  const descNormalizada = quitarTildes(descripcion.toLowerCase());
+  const descripcionNormalizada = quitarTildes(descripcion.toLowerCase());
   for (const palabra of palabrasClave) {
     const palabraLimpia = quitarTildes(palabra.trim().toLowerCase());
-    if (palabraLimpia.length > 0 && descNormalizada.includes(palabraLimpia)) {
+    if (palabraLimpia.length > 0 && descripcionNormalizada.includes(palabraLimpia)) {
       return palabra;
     }
   }
   return undefined;
 }
 
-function buscarCoincidenciaFueraDeToleranciaIndexada(
+function buscarCoincidenciaFueraDeTolerancia(
   partida: PartidaValida,
-  indiceOpuestosPorValor: Map<number, PartidaValida[]>,
-  toleranciaDias: number
+  contexto: ContextoEvaluacionDirecta
 ): PartidaValida | undefined {
-  const candidatosMismoValor = indiceOpuestosPorValor.get(partida.valorComparacionCentavos);
+  const candidatosMismoValor = contexto.indiceOpuestosPorValor.get(
+    partida.valorComparacionCentavos
+  );
   if (!candidatosMismoValor || candidatosMismoValor.length === 0) {
     return undefined;
   }
@@ -194,9 +222,9 @@ function buscarCoincidenciaFueraDeToleranciaIndexada(
   let menorDistancia = Number.POSITIVE_INFINITY;
 
   for (const opuesto of candidatosMismoValor) {
-    const delta = Math.abs(partida.diasEpoch - opuesto.diasEpoch);
-    if (delta > toleranciaDias && delta < menorDistancia) {
-      menorDistancia = delta;
+    const diferenciaDias = Math.abs(partida.diasEpoch - opuesto.diasEpoch);
+    if (diferenciaDias > contexto.toleranciaDias && diferenciaDias < menorDistancia) {
+      menorDistancia = diferenciaDias;
       mejorCandidato = opuesto;
     }
   }
@@ -212,10 +240,10 @@ function buscarCombinacionUnoAVarios(
 
   const candidatos = opuestos
     .filter(
-      (p) =>
-        Math.abs(p.diasEpoch - objetivo.diasEpoch) <= VENTANA_MAXIMA_DIAS_COMBINACION &&
-        Math.sign(p.valorComparacionCentavos) === Math.sign(objetivoCentavos) &&
-        Math.abs(p.valorComparacionCentavos) < Math.abs(objetivoCentavos)
+      (opuesto) =>
+        Math.abs(opuesto.diasEpoch - objetivo.diasEpoch) <= VENTANA_MAXIMA_DIAS_COMBINACION &&
+        Math.sign(opuesto.valorComparacionCentavos) === Math.sign(objetivoCentavos) &&
+        Math.abs(opuesto.valorComparacionCentavos) < Math.abs(objetivoCentavos)
     )
     .slice(0, MAX_CANDIDATOS_COMBINACION);
 
@@ -223,14 +251,10 @@ function buscarCombinacionUnoAVarios(
     return undefined;
   }
 
-  const combo2 = buscarSumaDos(candidatos, objetivoCentavos);
-  if (combo2) {
-    return combo2;
-  }
-
   return (
-    buscarSumaK(candidatos, objetivoCentavos, 3) ??
-    buscarSumaK(candidatos, objetivoCentavos, 4)
+    buscarSumaDos(candidatos, objetivoCentavos) ??
+    buscarSumaK({ partidas: candidatos, objetivoCentavos, cantidadElementos: 3 }) ??
+    buscarSumaK({ partidas: candidatos, objetivoCentavos, cantidadElementos: 4 })
   );
 }
 
@@ -240,46 +264,42 @@ function buscarSumaDos(
 ): PartidaValida[] | undefined {
   const mapaComplementos = new Map<number, PartidaValida>();
 
-  for (const p of partidas) {
-    const complemento = objetivoCentavos - p.valorComparacionCentavos;
+  for (const partida of partidas) {
+    const complemento = objetivoCentavos - partida.valorComparacionCentavos;
     const pareja = mapaComplementos.get(complemento);
     if (pareja) {
-      return [pareja, p];
+      return [pareja, partida];
     }
-    mapaComplementos.set(p.valorComparacionCentavos, p);
+    mapaComplementos.set(partida.valorComparacionCentavos, partida);
   }
 
   return undefined;
 }
 
-function buscarSumaK(
-  partidas: readonly PartidaValida[],
-  objetivoCentavos: number,
-  k: number
-): PartidaValida[] | undefined {
-  const n = partidas.length;
-  if (n < k) {
+function buscarSumaK(busqueda: BusquedaSuma): PartidaValida[] | undefined {
+  const totalPartidas = busqueda.partidas.length;
+  if (totalPartidas < busqueda.cantidadElementos) {
     return undefined;
   }
 
   function explorar(
     indiceInicio: number,
-    kRestante: number,
+    elementosRestantes: number,
     sumaActual: number,
     acumulados: PartidaValida[]
   ): PartidaValida[] | undefined {
-    if (kRestante === 0) {
-      return sumaActual === objetivoCentavos ? [...acumulados] : undefined;
+    if (elementosRestantes === 0) {
+      return sumaActual === busqueda.objetivoCentavos ? [...acumulados] : undefined;
     }
 
-    for (let i = indiceInicio; i <= n - kRestante; i++) {
-      const partida = partidas[i];
+    for (let indice = indiceInicio; indice <= totalPartidas - elementosRestantes; indice++) {
+      const partida = busqueda.partidas[indice];
       if (!partida) continue;
 
       acumulados.push(partida);
       const resultado = explorar(
-        i + 1,
-        kRestante - 1,
+        indice + 1,
+        elementosRestantes - 1,
         sumaActual + partida.valorComparacionCentavos,
         acumulados
       );
@@ -291,5 +311,5 @@ function buscarSumaK(
     return undefined;
   }
 
-  return explorar(0, k, 0, []);
+  return explorar(0, busqueda.cantidadElementos, 0, []);
 }

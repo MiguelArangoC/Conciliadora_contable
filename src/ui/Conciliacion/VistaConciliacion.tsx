@@ -3,12 +3,15 @@ import { useApp } from '../../estado/AppContext';
 import { OrigenPartida } from '../../motor/tipos';
 import { TablaPartidas } from './TablaPartidas';
 import { DialogoPegar } from './DialogoPegar';
-import { MapeoColumnas } from '../../motor/lector';
+import { DialogoCargarArchivo } from './DialogoCargarArchivo';
+import { leerMatriz, MapeoColumnas } from '../../motor/lector';
+import { formatearEtiquetaFila } from '../../motor/utilidades';
 import { Sparkles, AlertTriangle } from 'lucide-react';
 
 export const VistaConciliacion: React.FC = () => {
   const { estado, dispatch } = useApp();
   const [ladoPegar, setLadoPegar] = useState<OrigenPartida | undefined>(undefined);
+  const [ladoArchivo, setLadoArchivo] = useState<OrigenPartida | undefined>(undefined);
 
   const manejarGuardarPegar = (texto: string, mapeo?: MapeoColumnas) => {
     if (ladoPegar) {
@@ -17,6 +20,20 @@ export const VistaConciliacion: React.FC = () => {
         payload: { origen: ladoPegar, texto, mapeo },
       });
       setLadoPegar(undefined);
+    }
+  };
+
+  const manejarGuardarArchivo = (
+    filas: readonly (readonly string[])[],
+    mapeo?: MapeoColumnas
+  ) => {
+    if (ladoArchivo) {
+      const partidas = leerMatriz(filas, ladoArchivo, mapeo);
+      dispatch({
+        type: 'ACTUALIZAR_PARTIDAS_RAW',
+        payload: { origen: ladoArchivo, partidas },
+      });
+      setLadoArchivo(undefined);
     }
   };
 
@@ -92,8 +109,8 @@ export const VistaConciliacion: React.FC = () => {
             Se {invalidas.length === 1 ? 'excluyó 1 fila inválida' : `excluyeron ${invalidas.length} filas inválidas`} del análisis (
             {invalidas
               .map(
-                (inv) =>
-                  `${inv.origen === 'auxiliar' ? 'L' : 'E'}${String(inv.filaOrigen).padStart(2, '0')}: ${inv.motivoInvalidez}`
+                (invalida) =>
+                  `${formatearEtiquetaFila(invalida.origen, invalida.filaOrigen)}: ${invalida.motivoInvalidez}`
               )
               .join('; ')}
             ).
@@ -145,6 +162,7 @@ export const VistaConciliacion: React.FC = () => {
             })
           }
           onAbrirPegar={() => setLadoPegar('auxiliar')}
+          onAbrirArchivo={() => setLadoArchivo('auxiliar')}
           onLimpiar={() => dispatch({ type: 'LIMPIAR_LISTA', payload: 'auxiliar' })}
         />
 
@@ -163,6 +181,7 @@ export const VistaConciliacion: React.FC = () => {
             })
           }
           onAbrirPegar={() => setLadoPegar('extracto')}
+          onAbrirArchivo={() => setLadoArchivo('extracto')}
           onLimpiar={() => dispatch({ type: 'LIMPIAR_LISTA', payload: 'extracto' })}
         />
       </main>
@@ -172,6 +191,15 @@ export const VistaConciliacion: React.FC = () => {
           origen={ladoPegar}
           onCerrar={() => setLadoPegar(undefined)}
           onGuardar={manejarGuardarPegar}
+        />
+      )}
+
+      {ladoArchivo && (
+        <DialogoCargarArchivo
+          origen={ladoArchivo}
+          formatoNumero={estado.configuracion.formatoNumero}
+          onCerrar={() => setLadoArchivo(undefined)}
+          onCargar={manejarGuardarArchivo}
         />
       )}
     </div>

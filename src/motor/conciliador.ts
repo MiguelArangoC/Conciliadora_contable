@@ -17,28 +17,23 @@ export function ejecutarConciliacion(
   partidasExtractoRaw: readonly PartidaRaw[],
   configuracion: ConfiguracionConciliacion
 ): ResultadoConciliacion {
-  // 1. Normalizar partidas y clasificar inválidas (RF-04, S1, S4)
   const normAuxiliar = normalizarPartidas(partidasAuxiliarRaw, configuracion);
   const normExtracto = normalizarPartidas(partidasExtractoRaw, configuracion);
-
   const partidasInvalidas = [...normAuxiliar.invalidas, ...normExtracto.invalidas];
 
-  // 2. Emparejamiento determinista 1:1 indexado por valor (RF-07, RF-08, RNF-02)
-  const resultadoEmparejamiento = emparejarPartidas(
-    normAuxiliar.validas,
-    normExtracto.validas,
-    configuracion.toleranciaDias
-  );
+  const resultadoEmparejamiento = emparejarPartidas({
+    partidasAuxiliar: normAuxiliar.validas,
+    partidasExtracto: normExtracto.validas,
+    toleranciaDias: configuracion.toleranciaDias,
+  });
 
-  // 3. Generación de sugerencias para partidas pendientes (RF-13, RF-14, S2, S3)
-  const resultadoSugerencias = generarSugerenciasParaPendientes(
-    resultadoEmparejamiento.pendientesAuxiliar,
-    resultadoEmparejamiento.pendientesExtracto,
-    configuracion.palabrasClaveCargos,
-    configuracion.toleranciaDias
-  );
+  const resultadoSugerencias = generarSugerenciasParaPendientes({
+    pendientesAuxiliar: resultadoEmparejamiento.pendientesAuxiliar,
+    pendientesExtracto: resultadoEmparejamiento.pendientesExtracto,
+    palabrasClaveCargos: configuracion.palabrasClaveCargos,
+    toleranciaDias: configuracion.toleranciaDias,
+  });
 
-  // 4. Cálculo de totales y verificación de cuadre contable (RF-12)
   const resumen = calcularResumenConciliacion(
     resultadoEmparejamiento.parejas,
     resultadoSugerencias.auxiliar,
