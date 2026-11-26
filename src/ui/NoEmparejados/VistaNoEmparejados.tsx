@@ -66,7 +66,11 @@ export const VistaNoEmparejados: React.FC = () => {
             type="button"
             className="btn-primary"
             disabled={todosLosPendientes.length === 0}
-            onClick={() => exportarPendientesAXLSX(pendientesFiltrados, estado.resultado)}
+            onClick={() => {
+              void exportarPendientesAXLSX(todosLosPendientes, estado.resultado).catch(() => {
+                window.alert('No se pudo generar el archivo Excel.');
+              });
+            }}
             title="Descargar informe completo en Excel (.xlsx)"
           >
             <FileSpreadsheet size={15} />

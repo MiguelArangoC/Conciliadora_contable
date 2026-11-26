@@ -25,6 +25,13 @@ describe('Normalizador de Valores (parsearValorACentavos)', () => {
     expect(parsearValorACentavos('500.000', 'es-CO')).toBe(50000000);
   });
 
+  it('en auto, "1.234" y "500.000" son miles colombianos, no 1,23 dólares', () => {
+    expect(parsearValorACentavos('1.234', 'auto')).toBe(123400);
+    expect(parsearValorACentavos('500.000', 'auto')).toBe(50000000);
+    expect(parsearValorACentavos('1.50', 'auto')).toBe(150);
+    expect(parsearValorACentavos('1.234,56', 'auto')).toBe(123456);
+  });
+
   it('debe interpretar valores negativos con signo menos o paréntesis contables', () => {
     expect(parsearValorACentavos('-500.000,00', 'es-CO')).toBe(-50000000);
     expect(parsearValorACentavos('(500.000,00)', 'es-CO')).toBe(-50000000);

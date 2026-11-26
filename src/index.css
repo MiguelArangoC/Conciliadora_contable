@@ -250,10 +250,11 @@ button, input, select, textarea {
 /* Layout Conciliación 2 Columnas */
 .conciliacion-layout {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 1.5rem;
   padding: 1.5rem;
   flex: 1;
+  min-width: 0;
 }
 
 @media (max-width: 900px) {
@@ -263,6 +264,7 @@ button, input, select, textarea {
 }
 
 .columna-panel {
+  min-width: 0;
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);

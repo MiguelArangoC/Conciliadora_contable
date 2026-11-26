@@ -11,7 +11,7 @@ export function formatearCentavosACOP(centavos: number, incluirDecimales = true)
   const pesosFormateados = pesos.toLocaleString('es-CO');
 
   let resultado = `$ ${pesosFormateados}`;
-  if (incluirDecimales && residuoCentavos > 0) {
+  if (incluirDecimales) {
     resultado += `,${residuoCentavos.toString().padStart(2, '0')}`;
   }
 

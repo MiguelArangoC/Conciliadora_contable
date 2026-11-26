@@ -37,6 +37,17 @@ export function leerTextoPegado(
     return [];
   }
 
+  return leerMatriz(textoAFilasMatriz(texto), origen, mapeoManual);
+}
+
+/**
+ * Convierte texto TSV/CSV/pipe en una matriz de celdas, respetando comillas en CSV.
+ */
+export function textoAFilasMatriz(texto: string): string[][] {
+  if (!texto || typeof texto !== 'string') {
+    return [];
+  }
+
   const lineas = texto
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -47,9 +58,14 @@ export function leerTextoPegado(
   }
 
   const delimitador = detectarDelimitador(texto);
-  const filasMatriz = lineas.map((linea) => dividirLinea(linea, delimitador));
+  return lineas.map((linea) => dividirLinea(linea, delimitador));
+}
 
-  return leerMatriz(filasMatriz, origen, mapeoManual);
+export function contarFilasDeDatos(
+  totalFilas: number,
+  tieneEncabezado: boolean | undefined
+): number {
+  return Math.max(0, totalFilas - (tieneEncabezado ? 1 : 0));
 }
 
 /**
@@ -172,9 +188,12 @@ export function inferirMapeoColumnas(
     normalizados.findIndex(predicado);
   const indiceFechaEncabezado = buscarIndice((h) => /fecha|date|dia/.test(h));
   const indiceDescripcionEncabezado = buscarIndice((h) => /descripcion|concepto|detalle|referencia/.test(h));
-  const indiceDebito = buscarIndice((h) => /^(debito|debitos|debe|debit)(cop|pesos|valor)?$/.test(h));
-  const indiceCredito = buscarIndice((h) => /^(credito|creditos|haber|credit)(cop|pesos|valor)?$/.test(h));
-  const indiceValor = buscarIndice((h) => /^(valor|monto|importe)/.test(h));
+  const indiceDebito = buscarIndice((h) => /^(valor|monto|importe)?(debito|debitos|debe|debit)(cop|pesos|valor)?$/.test(h));
+  const indiceCredito = buscarIndice((h) => /^(valor|monto|importe)?(credito|creditos|haber|credit)(cop|pesos|valor)?$/.test(h));
+  // Prefijo valor|monto|importe, pero sin tomar columnas de saldo/acumulado ni de débito/crédito.
+  const indiceValor = buscarIndice(
+    (h) => /^(valor|monto|importe)/.test(h) && !/saldo|acumul|debit|credit|debe|haber/.test(h)
+  );
   const totalColumnas = Math.max(...filas.slice(0, 10).map((f) => f.length), 3);
 
   let colFecha = indiceFechaEncabezado >= 0 ? indiceFechaEncabezado : 0;

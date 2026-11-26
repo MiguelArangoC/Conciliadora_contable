@@ -58,7 +58,7 @@ export const VistaAjustes: React.FC = () => {
     lector.onload = (e) => {
       try {
         const contenido = e.target?.result as string;
-        const configImportada = JSON.parse(contenido) as ConfiguracionConciliacion;
+        const configImportada: unknown = JSON.parse(contenido);
         dispatch({ type: 'IMPORTAR_CONFIGURACION', payload: configImportada });
         notificarGuardado('Configuración importada exitosamente.');
       } catch {

@@ -1,6 +1,11 @@
 import React, { useState, useRef } from 'react';
 import { FormatoNumero, OrigenPartida } from '../../motor/tipos';
-import { detectarSiEsEncabezado, inferirMapeoColumnas, MapeoColumnas } from '../../motor/lector';
+import {
+  contarFilasDeDatos,
+  detectarSiEsEncabezado,
+  inferirMapeoColumnas,
+  MapeoColumnas,
+} from '../../motor/lector';
 import { leerArchivoContable, ResultadoLecturaArchivo } from '../lectorArchivo';
 import { SelectorMapeoYPrevia } from './SelectorMapeoYPrevia';
 import { X, Check, Upload, FileSpreadsheet, AlertCircle } from 'lucide-react';
@@ -67,6 +72,7 @@ export const DialogoCargarArchivo: React.FC<DialogoCargarArchivoProps> = ({
   const mapeo = mostrarMapeo
     ? mapeoManual
     : { ...mapeoDetectado, tieneEncabezado };
+  const cantidadFilasDatos = contarFilasDeDatos(filasActuales.length, mapeo.tieneEncabezado);
 
   const confirmarCarga = () => {
     if (!hojaActual || filasActuales.length === 0) return;
@@ -81,7 +87,10 @@ export const DialogoCargarArchivo: React.FC<DialogoCargarArchivoProps> = ({
         <select
           className="campo-select"
           value={indiceHoja}
-          onChange={(evento) => setIndiceHoja(Number(evento.target.value))}
+          onChange={(evento) => {
+            setIndiceHoja(Number(evento.target.value));
+            setMostrarMapeo(false);
+          }}
         >
           {lectura.hojas.map((hoja, indice) => (
             <option key={hoja.nombre} value={indice}>
@@ -218,7 +227,12 @@ export const DialogoCargarArchivo: React.FC<DialogoCargarArchivoProps> = ({
               filasMuestra={filasMuestra}
               maxColumnas={maxColumnas}
               mostrarMapeo={mostrarMapeo}
-              onToggleMapeo={() => setMostrarMapeo(!mostrarMapeo)}
+              onToggleMapeo={() => {
+                if (!mostrarMapeo) {
+                  setMapeoManual({ ...mapeoDetectado, tieneEncabezado });
+                }
+                setMostrarMapeo(!mostrarMapeo);
+              }}
               mapeo={mapeo}
               onChangeMapeo={(nuevoMapeo) => {
                 setMapeoManual(
@@ -249,11 +263,11 @@ export const DialogoCargarArchivo: React.FC<DialogoCargarArchivoProps> = ({
           <button
             type="button"
             className="btn-primary"
-            disabled={!hojaActual || filasActuales.length === 0}
+            disabled={!hojaActual || cantidadFilasDatos === 0}
             onClick={confirmarCarga}
           >
             <Check size={16} />
-            <span>Cargar {filasActuales.length} filas</span>
+            <span>Cargar {cantidadFilasDatos} filas</span>
           </button>
         </div>
       </div>

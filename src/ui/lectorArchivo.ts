@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import { FormatoNumero } from '../motor/tipos';
-import { detectarDelimitador } from '../motor/lector';
+import { textoAFilasMatriz } from '../motor/lector';
 
 export interface HojaLeida {
   readonly nombre: string;
@@ -34,7 +34,7 @@ export async function leerArchivoContable(
     nombreLower.endsWith('.txt')
   ) {
     const texto = await archivo.text();
-    const filas = convertirTextoAMatriz(texto);
+    const filas = textoAFilasMatriz(texto);
     return {
       nombreArchivo: archivo.name,
       hojas: [{ nombre: 'Datos', filas }],
@@ -85,15 +85,6 @@ export async function extraerHojasDeBufferExcel(
   }
 
   return hojas;
-}
-
-function convertirTextoAMatriz(texto: string): string[][] {
-  const delimitador = detectarDelimitador(texto);
-  return texto
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0)
-    .map((linea) => linea.split(delimitador));
 }
 
 function convertirCeldaATexto(

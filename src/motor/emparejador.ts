@@ -19,12 +19,6 @@ interface ParCandidato {
   readonly diferenciaDias: number;
 }
 
-interface ContextoGrupoValor {
-  readonly grupoAuxiliar: readonly PartidaValida[];
-  readonly grupoExtracto: readonly PartidaValida[];
-  readonly toleranciaDias: number;
-}
-
 interface EstadoAsignacion {
   readonly idsAuxiliarUsados: Set<string>;
   readonly idsExtractoUsados: Set<string>;
@@ -54,13 +48,7 @@ export function emparejarPartidas(
       continue;
     }
 
-    const paresCandidatos = construirParesCandidatos({
-      grupoAuxiliar,
-      grupoExtracto,
-      toleranciaDias,
-    });
-
-    asignarEmparejamientoMaximo(paresCandidatos, grupoAuxiliar, estadoAsignacion);
+    asignarEmparejamientoMaximo(grupoAuxiliar, grupoExtracto, toleranciaDias, estadoAsignacion);
   }
 
   const pendientesAuxiliar = partidasAuxiliar.filter(
@@ -77,113 +65,100 @@ export function emparejarPartidas(
   };
 }
 
-function construirParesCandidatos(contexto: ContextoGrupoValor): ParCandidato[] {
-  const pares: ParCandidato[] = [];
-  if (contexto.toleranciaDias < 0 || contexto.grupoAuxiliar.length === 0 || contexto.grupoExtracto.length === 0) return pares;
-
-  const auxiliares = [...contexto.grupoAuxiliar].sort((a, b) => a.filaOrigen - b.filaOrigen);
-  const extractosPorDia = new Map<number, PartidaValida[]>();
-  for (const extracto of contexto.grupoExtracto) {
-    const grupo = extractosPorDia.get(extracto.diasEpoch) ?? [];
-    grupo.push(extracto);
-    extractosPorDia.set(extracto.diasEpoch, grupo);
-  }
-  for (const grupo of extractosPorDia.values()) {
-    grupo.sort((a, b) => a.filaOrigen - b.filaOrigen);
-  }
-
-  const diasAuxiliares = auxiliares.map((partida) => partida.diasEpoch);
-  const diasExtracto = contexto.grupoExtracto.map((partida) => partida.diasEpoch);
-  const diferenciaMaxima = Math.min(
-    Math.floor(contexto.toleranciaDias),
-    Math.max(Math.max(...diasAuxiliares), Math.max(...diasExtracto)) -
-      Math.min(Math.min(...diasAuxiliares), Math.min(...diasExtracto))
-  );
-
-  // Producir directamente el orden RF-08: diferencia, fila auxiliar y fila extracto.
-  for (let diferenciaDias = 0; diferenciaDias <= diferenciaMaxima; diferenciaDias++) {
-    for (const auxiliar of auxiliares) {
-      const primera = extractosPorDia.get(auxiliar.diasEpoch - diferenciaDias) ?? [];
-      const segunda = diferenciaDias === 0
-        ? []
-        : extractosPorDia.get(auxiliar.diasEpoch + diferenciaDias) ?? [];
-      for (const extracto of combinarPorFila(primera, segunda)) {
-        pares.push({ auxiliar, extracto, diferenciaDias });
-      }
-    }
-  }
-  return pares;
-}
-
-function combinarPorFila(
-  primera: readonly PartidaValida[],
-  segunda: readonly PartidaValida[]
-): PartidaValida[] {
-  const resultado: PartidaValida[] = [];
-  let indicePrimera = 0;
-  let indiceSegunda = 0;
-  while (indicePrimera < primera.length || indiceSegunda < segunda.length) {
-    const partidaPrimera = primera[indicePrimera];
-    const partidaSegunda = segunda[indiceSegunda];
-    if (!partidaSegunda || (partidaPrimera && partidaPrimera.filaOrigen <= partidaSegunda.filaOrigen)) {
-      resultado.push(partidaPrimera!);
-      indicePrimera++;
-    } else {
-      resultado.push(partidaSegunda);
-      indiceSegunda++;
-    }
-  }
-  return resultado;
-}
-
-/**
- * RF-08: Desempate determinista: primero menor diferencia de días,
- * luego orden de aparición original (fila de auxiliar, luego fila de extracto).
- */
-function compararParesPorPrioridad(candidatoA: ParCandidato, candidatoB: ParCandidato): number {
-    if (candidatoA.diferenciaDias !== candidatoB.diferenciaDias) {
-      return candidatoA.diferenciaDias - candidatoB.diferenciaDias;
-    }
-    if (candidatoA.auxiliar.filaOrigen !== candidatoB.auxiliar.filaOrigen) {
-      return candidatoA.auxiliar.filaOrigen - candidatoB.auxiliar.filaOrigen;
-    }
-    return candidatoA.extracto.filaOrigen - candidatoB.extracto.filaOrigen;
-}
-
 function asignarEmparejamientoMaximo(
-  paresCandidatos: readonly ParCandidato[],
   grupoAuxiliar: readonly PartidaValida[],
+  grupoExtracto: readonly PartidaValida[],
+  toleranciaDias: number,
   estado: EstadoAsignacion
 ): void {
-  const candidatosPorAuxiliar = new Map<string, ParCandidato[]>();
-  const asignacionPorExtracto = new Map<string, ParCandidato>();
-  const auxiliaresAsignados = new Set<string>();
+  if (toleranciaDias < 0) return;
 
-  // Fase 1 (RF-08): asignación voraz por menor diferencia de días y orden de aparición.
-  const ordenados = paresCandidatos;
-  // Al agrupar desde la lista ya ordenada, cada auxiliar conserva sus candidatos
-  // por prioridad sin volver a ordenar todos los grupos por separado.
-  for (const candidato of ordenados) {
-    const candidatos = candidatosPorAuxiliar.get(candidato.auxiliar.id) ?? [];
-    candidatos.push(candidato);
-    candidatosPorAuxiliar.set(candidato.auxiliar.id, candidatos);
-
-    if (!auxiliaresAsignados.has(candidato.auxiliar.id) && !asignacionPorExtracto.has(candidato.extracto.id)) {
-      asignacionPorExtracto.set(candidato.extracto.id, candidato);
-      auxiliaresAsignados.add(candidato.auxiliar.id);
-    }
+  if (Math.max(grupoAuxiliar.length, grupoExtracto.length) <= 200) {
+    asignarGrupoPequenoPorProximidad(grupoAuxiliar, grupoExtracto, toleranciaDias, estado);
+    return;
   }
 
-  // Fase 2: caminos aumentantes SOLO para quienes quedaron sin pareja. Así solo se
-  // reubica una pareja cuando es necesario para conciliar una partida más.
-  const asignar = (auxiliar: PartidaValida, extractosVisitados: Set<string>): boolean => {
+  const auxiliares = [...grupoAuxiliar].sort(
+    (a, b) => a.diasEpoch - b.diasEpoch || a.filaOrigen - b.filaOrigen
+  );
+  const extractos = [...grupoExtracto].sort(
+    (a, b) => a.diasEpoch - b.diasEpoch || a.filaOrigen - b.filaOrigen
+  );
+  let indiceAuxiliar = 0;
+  let indiceExtracto = 0;
+
+  // Intervalos de fechas ordenados: descartar el extremo que ya no puede
+  // participar y emparejar el más temprano dentro de la ventana. Esto maximiza
+  // el número de parejas sin materializar todos los pares candidatos.
+  while (indiceAuxiliar < auxiliares.length && indiceExtracto < extractos.length) {
+    const auxiliar = auxiliares[indiceAuxiliar];
+    const extracto = extractos[indiceExtracto];
+    if (!auxiliar || !extracto) break;
+
+    if (extracto.diasEpoch < auxiliar.diasEpoch - toleranciaDias) {
+      indiceExtracto++;
+      continue;
+    }
+    if (auxiliar.diasEpoch < extracto.diasEpoch - toleranciaDias) {
+      indiceAuxiliar++;
+      continue;
+    }
+
+    estado.idsAuxiliarUsados.add(auxiliar.id);
+    estado.idsExtractoUsados.add(extracto.id);
+    estado.parejas.push({
+      id: `pareja-${auxiliar.id}-${extracto.id}`,
+      partidaAuxiliar: auxiliar,
+      partidaExtracto: extracto,
+      diferenciaDias: Math.abs(auxiliar.diasEpoch - extracto.diasEpoch),
+      valorCentavos: auxiliar.valorComparacionCentavos,
+    });
+    indiceAuxiliar++;
+    indiceExtracto++;
+  }
+}
+
+function asignarGrupoPequenoPorProximidad(
+  grupoAuxiliar: readonly PartidaValida[],
+  grupoExtracto: readonly PartidaValida[],
+  toleranciaDias: number,
+  estado: EstadoAsignacion
+): void {
+  const candidatos: ParCandidato[] = [];
+  for (const auxiliar of grupoAuxiliar) {
+    for (const extracto of grupoExtracto) {
+      const diferenciaDias = Math.abs(auxiliar.diasEpoch - extracto.diasEpoch);
+      if (diferenciaDias <= toleranciaDias) candidatos.push({ auxiliar, extracto, diferenciaDias });
+    }
+  }
+  candidatos.sort((a, b) =>
+    a.diferenciaDias - b.diferenciaDias ||
+    a.auxiliar.filaOrigen - b.auxiliar.filaOrigen ||
+    a.extracto.filaOrigen - b.extracto.filaOrigen
+  );
+
+  const asignacionPorExtracto = new Map<string, ParCandidato>();
+  const auxiliaresAsignados = new Set<string>();
+  for (const candidato of candidatos) {
+    if (auxiliaresAsignados.has(candidato.auxiliar.id) || asignacionPorExtracto.has(candidato.extracto.id)) continue;
+    asignacionPorExtracto.set(candidato.extracto.id, candidato);
+    auxiliaresAsignados.add(candidato.auxiliar.id);
+  }
+
+  const candidatosPorAuxiliar = new Map<string, ParCandidato[]>();
+  for (const candidato of candidatos) {
+    const lista = candidatosPorAuxiliar.get(candidato.auxiliar.id) ?? [];
+    lista.push(candidato);
+    candidatosPorAuxiliar.set(candidato.auxiliar.id, lista);
+  }
+  const reubicar = (auxiliar: PartidaValida, visitados: Set<string>): boolean => {
     for (const candidato of candidatosPorAuxiliar.get(auxiliar.id) ?? []) {
-      const idExtracto = candidato.extracto.id;
-      if (extractosVisitados.has(idExtracto)) continue;
-      extractosVisitados.add(idExtracto);
-      const asignacionAnterior = asignacionPorExtracto.get(idExtracto);
-      if (!asignacionAnterior || asignar(asignacionAnterior.auxiliar, extractosVisitados)) {
-        asignacionPorExtracto.set(idExtracto, candidato);
+      const extractoId = candidato.extracto.id;
+      if (visitados.has(extractoId)) continue;
+      visitados.add(extractoId);
+      const anterior = asignacionPorExtracto.get(extractoId);
+      if (!anterior || reubicar(anterior.auxiliar, visitados)) {
+        asignacionPorExtracto.set(extractoId, candidato);
         return true;
       }
     }
@@ -191,20 +166,28 @@ function asignarEmparejamientoMaximo(
   };
 
   for (const auxiliar of [...grupoAuxiliar].sort((a, b) => a.filaOrigen - b.filaOrigen)) {
-    if (auxiliaresAsignados.has(auxiliar.id)) continue;
-    if (asignar(auxiliar, new Set<string>())) auxiliaresAsignados.add(auxiliar.id);
+    if (!auxiliaresAsignados.has(auxiliar.id) && reubicar(auxiliar, new Set<string>())) {
+      auxiliaresAsignados.add(auxiliar.id);
+    }
   }
+  for (const candidato of asignacionPorExtracto.values()) {
+    registrarPareja(candidato.auxiliar, candidato.extracto, candidato.diferenciaDias, estado);
+  }
+}
 
-  const asignaciones = [...asignacionPorExtracto.values()].sort(compararParesPorPrioridad);
-  for (const candidato of asignaciones) {
-    estado.idsAuxiliarUsados.add(candidato.auxiliar.id);
-    estado.idsExtractoUsados.add(candidato.extracto.id);
-    estado.parejas.push({
-      id: `pareja-${candidato.auxiliar.id}-${candidato.extracto.id}`,
-      partidaAuxiliar: candidato.auxiliar,
-      partidaExtracto: candidato.extracto,
-      diferenciaDias: candidato.diferenciaDias,
-      valorCentavos: candidato.auxiliar.valorComparacionCentavos,
-    });
-  }
+function registrarPareja(
+  auxiliar: PartidaValida,
+  extracto: PartidaValida,
+  diferenciaDias: number,
+  estado: EstadoAsignacion
+): void {
+  estado.idsAuxiliarUsados.add(auxiliar.id);
+  estado.idsExtractoUsados.add(extracto.id);
+  estado.parejas.push({
+    id: `pareja-${auxiliar.id}-${extracto.id}`,
+    partidaAuxiliar: auxiliar,
+    partidaExtracto: extracto,
+    diferenciaDias,
+    valorCentavos: auxiliar.valorComparacionCentavos,
+  });
 }

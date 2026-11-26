@@ -118,6 +118,23 @@ export const VistaConciliacion: React.FC = () => {
         </div>
       )}
 
+      {!sinDatos && !estado.resultado && (
+        <div
+          role="status"
+          style={{
+            margin: '1rem 1.5rem 0 1.5rem',
+            padding: '0.85rem 1.25rem',
+            backgroundColor: '#eff6ff',
+            border: '1px solid #bfdbfe',
+            borderRadius: '10px',
+            color: '#1e40af',
+            fontSize: '0.85rem',
+          }}
+        >
+          Hay datos cargados. Pulse <strong>Analizar</strong> para conciliar (si cambió ajustes o listas, el resultado anterior se borra).
+        </div>
+      )}
+
       {sinDatos && (
         <div
           style={{

@@ -120,12 +120,25 @@ function resolverFormatoNumero(texto: string, formato: FormatoNumero): 'es-CO' |
     return 'es-CO';
   }
   if (tienePunto && !tieneComa) {
-    return 'en-US';
+    return pareceSeparadorDeMilesPorPunto(texto) ? 'es-CO' : 'en-US';
   }
   if (tienePunto && tieneComa) {
     return texto.lastIndexOf(',') > texto.lastIndexOf('.') ? 'es-CO' : 'en-US';
   }
   return 'es-CO';
+}
+
+/** En Colombia, "1.234" y "500.000" son miles; el decimal anglosajón suele tener 1 o 2 dígitos ("1.5", "1.50"). */
+function pareceSeparadorDeMilesPorPunto(texto: string): boolean {
+  const grupos = texto.replace(/^[+-]/, '').split('.');
+  if (grupos.length < 2) {
+    return false;
+  }
+  const [primero, ...resto] = grupos;
+  if (!primero || !/^\d{1,3}$/.test(primero)) {
+    return false;
+  }
+  return resto.every((grupo) => /^\d{3}$/.test(grupo));
 }
 
 function esCadenaSoloDigitos(cadena: string): boolean {

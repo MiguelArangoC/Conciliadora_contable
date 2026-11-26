@@ -144,6 +144,7 @@ export const TablaPartidas: React.FC<TablaPartidasProps> = ({
                     role="row"
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
                         onSeleccionarPartida(raw.id);
                       }
                     }}

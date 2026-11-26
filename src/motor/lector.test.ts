@@ -52,4 +52,12 @@ describe('Lector de Datos Pegados (RF-02)', () => {
     expect(partidas[0]?.valorRaw).toBe('2.400.000,00');
     expect(partidas[0]?.descripcionRaw).toBe('DEBITO PAGO OMEGA SAS');
   });
+
+  it('debe respetar comillas en CSV para valores es-CO con coma decimal', () => {
+    const texto = 'Fecha,Valor,Descripción\n25/11/2026,"1.234,56",Pago factura';
+    const partidas = leerTextoPegado(texto, 'auxiliar');
+    expect(partidas).toHaveLength(1);
+    expect(partidas[0]?.valorRaw).toBe('1.234,56');
+    expect(partidas[0]?.descripcionRaw).toBe('Pago factura');
+  });
 });

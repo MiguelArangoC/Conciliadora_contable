@@ -1,6 +1,12 @@
 import React, { useState } from 'react';
 import { OrigenPartida } from '../../motor/tipos';
-import { detectarDelimitador, detectarSiEsEncabezado, inferirMapeoColumnas, MapeoColumnas } from '../../motor/lector';
+import {
+  contarFilasDeDatos,
+  detectarDelimitador,
+  detectarSiEsEncabezado,
+  inferirMapeoColumnas,
+  MapeoColumnas,
+} from '../../motor/lector';
 import { SelectorMapeoYPrevia } from './SelectorMapeoYPrevia';
 import { X, Check } from 'lucide-react';
 
@@ -37,6 +43,7 @@ export const DialogoPegar: React.FC<DialogoPegarProps> = ({ origen, onCerrar, on
     ? mapeoManual
     : { ...mapeoDetectado, tieneEncabezado };
   const maxColumnas = Math.max(...filasMuestra.map((fila) => fila.length), 3);
+  const cantidadPartidas = contarFilasDeDatos(lineas.length, mapeo.tieneEncabezado);
 
   const manejarGuardar = () => {
     if (!texto.trim()) return;
@@ -102,7 +109,10 @@ export const DialogoPegar: React.FC<DialogoPegarProps> = ({ origen, onCerrar, on
             className="textarea-pegar"
             placeholder="Ejemplo:&#10;25/11/2026	500.000	Pago factura proveedor&#10;26/11/2026	-120.000	Retención en la fuente"
             value={texto}
-            onChange={(evento) => setTexto(evento.target.value)}
+            onChange={(evento) => {
+              setTexto(evento.target.value);
+              setMostrarOpcionesAvanzadas(false);
+            }}
             autoFocus
           />
 
@@ -146,11 +156,11 @@ export const DialogoPegar: React.FC<DialogoPegarProps> = ({ origen, onCerrar, on
           <button
             type="button"
             className="btn-primary"
-            disabled={lineas.length === 0}
+            disabled={cantidadPartidas === 0}
             onClick={manejarGuardar}
           >
             <Check size={16} />
-            <span>Cargar {lineas.length} partidas</span>
+            <span>Cargar {cantidadPartidas} partidas</span>
           </button>
         </div>
       </div>

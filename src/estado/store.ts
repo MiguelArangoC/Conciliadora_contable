@@ -47,18 +47,43 @@ export function cargarConfiguracionGuardada(): ConfiguracionConciliacion {
     if (!raw) {
       return CONFIGURACION_PREDETERMINADA;
     }
-    const parseado = JSON.parse(raw) as Partial<ConfiguracionConciliacion>;
-    return {
-      modoSigno: parseado.modoSigno ?? CONFIGURACION_PREDETERMINADA.modoSigno,
-      toleranciaDias: parseado.toleranciaDias ?? CONFIGURACION_PREDETERMINADA.toleranciaDias,
-      palabrasClaveCargos:
-        parseado.palabrasClaveCargos ?? CONFIGURACION_PREDETERMINADA.palabrasClaveCargos,
-      formatoNumero: parseado.formatoNumero ?? CONFIGURACION_PREDETERMINADA.formatoNumero,
-      formatoFecha: parseado.formatoFecha ?? CONFIGURACION_PREDETERMINADA.formatoFecha,
-    };
+    const parseado = JSON.parse(raw) as unknown;
+    return fusionarConfiguracion(parseado);
   } catch {
     return CONFIGURACION_PREDETERMINADA;
   }
+}
+
+export function fusionarConfiguracion(entrada: unknown): ConfiguracionConciliacion {
+  const parseado =
+    entrada && typeof entrada === 'object' ? (entrada as Partial<ConfiguracionConciliacion>) : {};
+
+  const toleranciaNumerica = Number(parseado.toleranciaDias);
+  const toleranciaDias = Number.isFinite(toleranciaNumerica)
+    ? Math.min(60, Math.max(0, Math.trunc(toleranciaNumerica)))
+    : CONFIGURACION_PREDETERMINADA.toleranciaDias;
+
+  return {
+    modoSigno: parseado.modoSigno === 'invertido' ? 'invertido' : CONFIGURACION_PREDETERMINADA.modoSigno,
+    toleranciaDias,
+    palabrasClaveCargos: Array.isArray(parseado.palabrasClaveCargos)
+      ? parseado.palabrasClaveCargos.filter((p): p is string => typeof p === 'string')
+      : CONFIGURACION_PREDETERMINADA.palabrasClaveCargos,
+    formatoNumero: esFormatoNumero(parseado.formatoNumero)
+      ? parseado.formatoNumero
+      : CONFIGURACION_PREDETERMINADA.formatoNumero,
+    formatoFecha: esFormatoFecha(parseado.formatoFecha)
+      ? parseado.formatoFecha
+      : CONFIGURACION_PREDETERMINADA.formatoFecha,
+  };
+}
+
+function esFormatoNumero(valor: unknown): valor is ConfiguracionConciliacion['formatoNumero'] {
+  return valor === 'es-CO' || valor === 'en-US' || valor === 'auto';
+}
+
+function esFormatoFecha(valor: unknown): valor is ConfiguracionConciliacion['formatoFecha'] {
+  return valor === 'DD/MM/AAAA' || valor === 'MM/DD/AAAA' || valor === 'AAAA-MM-DD' || valor === 'auto';
 }
 
 export function guardarConfiguracion(configuracion: ConfiguracionConciliacion): void {
@@ -89,7 +114,7 @@ export type AccionEstado =
   | { type: 'LIMPIAR_LISTA'; payload: OrigenPartida }
   | { type: 'LIMPIAR_TODO' }
   | { type: 'ACTUALIZAR_CONFIGURACION'; payload: Partial<ConfiguracionConciliacion> }
-  | { type: 'IMPORTAR_CONFIGURACION'; payload: ConfiguracionConciliacion }
+  | { type: 'IMPORTAR_CONFIGURACION'; payload: unknown }
   | { type: 'ANALIZAR' }
   | { type: 'ESTABLECER_RESULTADO'; payload: ResultadoConciliacion };
 
@@ -154,8 +179,9 @@ export function reducirEstado(estado: EstadoAplicacion, accion: AccionEstado): E
     }
 
     case 'IMPORTAR_CONFIGURACION': {
-      guardarConfiguracion(accion.payload);
-      return { ...estado, configuracion: accion.payload, resultado: undefined };
+      const configuracion = fusionarConfiguracion(accion.payload);
+      guardarConfiguracion(configuracion);
+      return { ...estado, configuracion, resultado: undefined };
     }
 
     case 'ANALIZAR': {
