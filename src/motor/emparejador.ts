@@ -60,8 +60,7 @@ export function emparejarPartidas(
       toleranciaDias,
     });
 
-    ordenarParesCandidatosPorPrioridad(paresCandidatos);
-    asignarParesVorazmente(paresCandidatos, estadoAsignacion);
+    asignarEmparejamientoMaximo(paresCandidatos, grupoAuxiliar, estadoAsignacion);
   }
 
   const pendientesAuxiliar = partidasAuxiliar.filter(
@@ -97,8 +96,7 @@ function construirParesCandidatos(contexto: ContextoGrupoValor): ParCandidato[] 
  * RF-08: Desempate determinista: primero menor diferencia de días,
  * luego orden de aparición original (fila de auxiliar, luego fila de extracto).
  */
-function ordenarParesCandidatosPorPrioridad(pares: ParCandidato[]): void {
-  pares.sort((candidatoA, candidatoB) => {
+function compararParesPorPrioridad(candidatoA: ParCandidato, candidatoB: ParCandidato): number {
     if (candidatoA.diferenciaDias !== candidatoB.diferenciaDias) {
       return candidatoA.diferenciaDias - candidatoB.diferenciaDias;
     }
@@ -106,28 +104,52 @@ function ordenarParesCandidatosPorPrioridad(pares: ParCandidato[]): void {
       return candidatoA.auxiliar.filaOrigen - candidatoB.auxiliar.filaOrigen;
     }
     return candidatoA.extracto.filaOrigen - candidatoB.extracto.filaOrigen;
-  });
 }
 
-function asignarParesVorazmente(
+function asignarEmparejamientoMaximo(
   paresCandidatos: readonly ParCandidato[],
+  grupoAuxiliar: readonly PartidaValida[],
   estado: EstadoAsignacion
 ): void {
+  const candidatosPorAuxiliar = new Map<string, ParCandidato[]>();
   for (const candidato of paresCandidatos) {
-    const yaUsadoAuxiliar = estado.idsAuxiliarUsados.has(candidato.auxiliar.id);
-    const yaUsadoExtracto = estado.idsExtractoUsados.has(candidato.extracto.id);
+    const candidatos = candidatosPorAuxiliar.get(candidato.auxiliar.id) ?? [];
+    candidatos.push(candidato);
+    candidatosPorAuxiliar.set(candidato.auxiliar.id, candidatos);
+  }
+  for (const candidatos of candidatosPorAuxiliar.values()) {
+    candidatos.sort(compararParesPorPrioridad);
+  }
 
-    if (!yaUsadoAuxiliar && !yaUsadoExtracto) {
-      estado.idsAuxiliarUsados.add(candidato.auxiliar.id);
-      estado.idsExtractoUsados.add(candidato.extracto.id);
-
-      estado.parejas.push({
-        id: `pareja-${candidato.auxiliar.id}-${candidato.extracto.id}`,
-        partidaAuxiliar: candidato.auxiliar,
-        partidaExtracto: candidato.extracto,
-        diferenciaDias: candidato.diferenciaDias,
-        valorCentavos: candidato.auxiliar.valorComparacionCentavos,
-      });
+  const asignacionPorExtracto = new Map<string, ParCandidato>();
+  const asignar = (auxiliar: PartidaValida, extractosVisitados: Set<string>): boolean => {
+    for (const candidato of candidatosPorAuxiliar.get(auxiliar.id) ?? []) {
+      const idExtracto = candidato.extracto.id;
+      if (extractosVisitados.has(idExtracto)) continue;
+      extractosVisitados.add(idExtracto);
+      const asignacionAnterior = asignacionPorExtracto.get(idExtracto);
+      if (!asignacionAnterior || asignar(asignacionAnterior.auxiliar, extractosVisitados)) {
+        asignacionPorExtracto.set(idExtracto, candidato);
+        return true;
+      }
     }
+    return false;
+  };
+
+  for (const auxiliar of [...grupoAuxiliar].sort((a, b) => a.filaOrigen - b.filaOrigen)) {
+    asignar(auxiliar, new Set<string>());
+  }
+
+  const asignaciones = [...asignacionPorExtracto.values()].sort(compararParesPorPrioridad);
+  for (const candidato of asignaciones) {
+    estado.idsAuxiliarUsados.add(candidato.auxiliar.id);
+    estado.idsExtractoUsados.add(candidato.extracto.id);
+    estado.parejas.push({
+      id: `pareja-${candidato.auxiliar.id}-${candidato.extracto.id}`,
+      partidaAuxiliar: candidato.auxiliar,
+      partidaExtracto: candidato.extracto,
+      diferenciaDias: candidato.diferenciaDias,
+      valorCentavos: candidato.auxiliar.valorComparacionCentavos,
+    });
   }
 }

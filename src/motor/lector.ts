@@ -4,6 +4,8 @@ export interface MapeoColumnas {
   readonly indiceColumnaFecha: number;
   readonly indiceColumnaValor: number;
   readonly indiceColumnaDescripcion: number;
+  readonly indiceColumnaDebito?: number;
+  readonly indiceColumnaCredito?: number;
   readonly tieneEncabezado?: boolean;
 }
 
@@ -71,7 +73,7 @@ export function leerMatriz(
     mapeoManual?.tieneEncabezado ?? detectarSiEsEncabezado(primeraFila);
 
   const filasDatos = tieneEncabezado ? filasLimpias.slice(1) : filasLimpias;
-  const mapeoEfectivo = mapeoManual ?? inferirMapeoColumnas(filasDatos);
+  const mapeoEfectivo = mapeoManual ?? inferirMapeoColumnas(filasLimpias, tieneEncabezado);
 
   const partidas: PartidaRaw[] = [];
   const compensacionFila = tieneEncabezado ? 2 : 1;
@@ -81,7 +83,7 @@ export function leerMatriz(
     if (!fila) continue;
 
     const fechaRaw = fila[mapeoEfectivo.indiceColumnaFecha]?.trim() ?? '';
-    const valorRaw = fila[mapeoEfectivo.indiceColumnaValor]?.trim() ?? '';
+    const valorRaw = calcularValorRaw(fila, mapeoEfectivo);
     const descripcionRaw = fila[mapeoEfectivo.indiceColumnaDescripcion]?.trim() ?? '';
 
     partidas.push({
@@ -143,7 +145,7 @@ function dividirLinea(linea: string, delimitador: string): string[] {
   return linea.split(delimitador);
 }
 
-function detectarSiEsEncabezado(celdas: readonly string[]): boolean {
+export function detectarSiEsEncabezado(celdas: readonly string[]): boolean {
   // Si alguna celda ya es una fecha o un número válido, es una fila de datos, nunca un encabezado
   if (celdas.some((c) => pareceFecha(c.trim()) || pareceNumero(c.trim()))) {
     return false;
@@ -160,26 +162,40 @@ function detectarSiEsEncabezado(celdas: readonly string[]): boolean {
   return false;
 }
 
-function inferirMapeoColumnas(filas: readonly (readonly string[])[]): MapeoColumnas {
+export function inferirMapeoColumnas(
+  filas: readonly (readonly string[])[],
+  tieneEncabezado = false
+): MapeoColumnas {
+  const encabezados = tieneEncabezado ? filas[0] ?? [] : [];
+  const normalizados = encabezados.map(normalizarEncabezado);
+  const buscarIndice = (predicado: (encabezado: string) => boolean) =>
+    normalizados.findIndex(predicado);
+  const indiceFechaEncabezado = buscarIndice((h) => /fecha|date|dia/.test(h));
+  const indiceDescripcionEncabezado = buscarIndice((h) => /descripcion|concepto|detalle|referencia/.test(h));
+  const indiceDebito = buscarIndice((h) => /^(debito|debitos|debe|debit)(cop|pesos|valor)?$/.test(h));
+  const indiceCredito = buscarIndice((h) => /^(credito|creditos|haber|credit)(cop|pesos|valor)?$/.test(h));
+  const indiceValor = buscarIndice((h) => /^(valor|monto|importe|valortransaccion|valoroperacion)$/.test(h));
   const totalColumnas = Math.max(...filas.slice(0, 10).map((f) => f.length), 3);
 
-  let colFecha = 0;
-  let colValor = 1;
-  let colDescripcion = 2;
+  let colFecha = indiceFechaEncabezado >= 0 ? indiceFechaEncabezado : 0;
+  let colValor = indiceValor >= 0 ? indiceValor : -1;
+  let colDescripcion = indiceDescripcionEncabezado >= 0 ? indiceDescripcionEncabezado : 2;
 
   // Analizar primeras filas para detectar qué columna parece fecha y cuál valor
   for (let c = 0; c < totalColumnas; c++) {
     const valoresCelda = filas.slice(0, 5).map((f) => f[c]?.trim() ?? '');
-    if (valoresCelda.some((v) => pareceFecha(v))) {
+    if (indiceFechaEncabezado < 0 && valoresCelda.some((v) => pareceFecha(v))) {
       colFecha = c;
-    } else if (valoresCelda.some((v) => pareceNumero(v))) {
+    } else if (colValor < 0 && c !== indiceDebito && c !== indiceCredito && valoresCelda.some((v) => pareceNumero(v))) {
       colValor = c;
     }
   }
 
+  if (colValor < 0) colValor = 1;
+
   // La descripción es una columna diferente a fecha y valor
   for (let c = 0; c < totalColumnas; c++) {
-    if (c !== colFecha && c !== colValor) {
+    if (c !== colFecha && c !== colValor && c !== indiceDebito && c !== indiceCredito && !normalizados[c]?.includes('saldo')) {
       colDescripcion = c;
       break;
     }
@@ -189,7 +205,23 @@ function inferirMapeoColumnas(filas: readonly (readonly string[])[]): MapeoColum
     indiceColumnaFecha: colFecha,
     indiceColumnaValor: colValor,
     indiceColumnaDescripcion: colDescripcion,
+    ...(indiceDebito >= 0 ? { indiceColumnaDebito: indiceDebito } : {}),
+    ...(indiceCredito >= 0 ? { indiceColumnaCredito: indiceCredito } : {}),
   };
+}
+
+function normalizarEncabezado(texto: string): string {
+  return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z]/g, '');
+}
+
+function calcularValorRaw(fila: readonly string[], mapeo: MapeoColumnas): string {
+  if (mapeo.indiceColumnaDebito === undefined && mapeo.indiceColumnaCredito === undefined) {
+    return fila[mapeo.indiceColumnaValor]?.trim() ?? '';
+  }
+  const debito = fila[mapeo.indiceColumnaDebito ?? -1]?.trim() ?? '';
+  const credito = fila[mapeo.indiceColumnaCredito ?? -1]?.trim() ?? '';
+  if (debito && debito !== '0') return debito.startsWith('-') ? debito : `-${debito}`;
+  return credito;
 }
 
 function pareceFecha(texto: string): boolean {

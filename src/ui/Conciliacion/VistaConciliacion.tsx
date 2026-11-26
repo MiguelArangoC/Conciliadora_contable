@@ -105,7 +105,7 @@ export const VistaConciliacion: React.FC = () => {
         >
           <AlertTriangle size={18} color="#d97706" style={{ flexShrink: 0 }} />
           <div>
-            <strong>Aviso de carga (RF-04):</strong>{' '}
+            <strong>Aviso de carga:</strong>{' '}
             Se {invalidas.length === 1 ? 'excluyó 1 fila inválida' : `excluyeron ${invalidas.length} filas inválidas`} del análisis (
             {invalidas
               .map(

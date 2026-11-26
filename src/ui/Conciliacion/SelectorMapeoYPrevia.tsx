@@ -6,8 +6,8 @@ interface SelectorMapeoYPreviaProps {
   readonly maxColumnas: number;
   readonly mostrarMapeo: boolean;
   readonly onToggleMapeo: () => void;
-  readonly mapeo: Required<MapeoColumnas>;
-  readonly onChangeMapeo: (nuevoMapeo: Required<MapeoColumnas>) => void;
+  readonly mapeo: MapeoColumnas;
+  readonly onChangeMapeo: (nuevoMapeo: MapeoColumnas) => void;
   readonly resumenConteo: string;
   readonly selectorExtra?: React.ReactNode;
 }
@@ -103,7 +103,7 @@ export const SelectorMapeoYPrevia: React.FC<SelectorMapeoYPreviaProps> = ({
           <label style={{ fontSize: '0.75rem', fontWeight: 600, display: 'flex', alignItems: 'center', gap: '0.35rem', marginTop: '1.2rem' }}>
             <input
               type="checkbox"
-              checked={mapeo.tieneEncabezado}
+              checked={mapeo.tieneEncabezado ?? true}
               onChange={(evento) =>
                 onChangeMapeo({ ...mapeo, tieneEncabezado: evento.target.checked })
               }
@@ -114,6 +114,12 @@ export const SelectorMapeoYPrevia: React.FC<SelectorMapeoYPreviaProps> = ({
       )}
 
       <div style={{ overflowX: 'auto' }}>
+        <p style={{ fontSize: '0.75rem', color: '#334155', margin: '0 0 0.4rem' }}>
+          Columnas elegidas: fecha {mapeo.indiceColumnaFecha + 1},{' '}
+          {mapeo.indiceColumnaDebito !== undefined || mapeo.indiceColumnaCredito !== undefined
+            ? `débito ${mapeo.indiceColumnaDebito === undefined ? '—' : mapeo.indiceColumnaDebito + 1}, crédito ${mapeo.indiceColumnaCredito === undefined ? '—' : mapeo.indiceColumnaCredito + 1}`
+            : `valor ${mapeo.indiceColumnaValor + 1}`}, descripción {mapeo.indiceColumnaDescripcion + 1}
+        </p>
         <table style={{ width: '100%', fontSize: '0.75rem', borderCollapse: 'collapse' }}>
           <tbody>
             {filasMuestra.map((fila, filaIndice) => (

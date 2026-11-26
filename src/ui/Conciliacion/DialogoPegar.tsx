@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { OrigenPartida } from '../../motor/tipos';
-import { detectarDelimitador, MapeoColumnas } from '../../motor/lector';
+import { detectarDelimitador, detectarSiEsEncabezado, inferirMapeoColumnas, MapeoColumnas } from '../../motor/lector';
 import { SelectorMapeoYPrevia } from './SelectorMapeoYPrevia';
 import { X, Check } from 'lucide-react';
 
@@ -10,7 +10,7 @@ interface DialogoPegarProps {
   readonly onGuardar: (texto: string, mapeo?: MapeoColumnas) => void;
 }
 
-const MAPEO_INICIAL: Required<MapeoColumnas> = {
+const MAPEO_INICIAL: MapeoColumnas = {
   indiceColumnaFecha: 0,
   indiceColumnaValor: 1,
   indiceColumnaDescripcion: 2,
@@ -20,7 +20,7 @@ const MAPEO_INICIAL: Required<MapeoColumnas> = {
 export const DialogoPegar: React.FC<DialogoPegarProps> = ({ origen, onCerrar, onGuardar }) => {
   const [texto, setTexto] = useState('');
   const [mostrarOpcionesAvanzadas, setMostrarOpcionesAvanzadas] = useState(false);
-  const [mapeo, setMapeo] = useState<Required<MapeoColumnas>>(MAPEO_INICIAL);
+  const [mapeoManual, setMapeoManual] = useState<MapeoColumnas>(MAPEO_INICIAL);
 
   const tituloLado = origen === 'auxiliar' ? 'Auxiliar Contable' : 'Extracto Bancario';
   const lineas = texto
@@ -30,11 +30,17 @@ export const DialogoPegar: React.FC<DialogoPegarProps> = ({ origen, onCerrar, on
 
   const delimitador = texto ? detectarDelimitador(texto) : '\t';
   const filasMuestra = lineas.slice(0, 4).map((linea) => linea.split(delimitador));
+  const matriz = lineas.map((linea) => linea.split(delimitador));
+  const tieneEncabezado = detectarSiEsEncabezado(matriz[0] ?? []);
+  const mapeoDetectado = inferirMapeoColumnas(matriz, tieneEncabezado);
+  const mapeo: MapeoColumnas = mostrarOpcionesAvanzadas
+    ? { ...mapeoManual, indiceColumnaDebito: mapeoDetectado.indiceColumnaDebito, indiceColumnaCredito: mapeoDetectado.indiceColumnaCredito }
+    : { ...mapeoDetectado, tieneEncabezado };
   const maxColumnas = Math.max(...filasMuestra.map((fila) => fila.length), 3);
 
   const manejarGuardar = () => {
     if (!texto.trim()) return;
-    onGuardar(texto, mostrarOpcionesAvanzadas ? mapeo : undefined);
+    onGuardar(texto, mapeo);
     onCerrar();
   };
 
@@ -107,7 +113,7 @@ export const DialogoPegar: React.FC<DialogoPegarProps> = ({ origen, onCerrar, on
               mostrarMapeo={mostrarOpcionesAvanzadas}
               onToggleMapeo={() => setMostrarOpcionesAvanzadas(!mostrarOpcionesAvanzadas)}
               mapeo={mapeo}
-              onChangeMapeo={setMapeo}
+              onChangeMapeo={setMapeoManual}
               resumenConteo={`Vista previa (${lineas.length} filas detectadas)`}
             />
           )}

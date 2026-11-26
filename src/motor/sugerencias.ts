@@ -197,14 +197,21 @@ function buscarPalabraClaveCargo(
   if (!descripcion) {
     return undefined;
   }
-  const descripcionNormalizada = quitarTildes(descripcion.toLowerCase());
+  const descripcionNormalizada = normalizarTextoClave(descripcion);
   for (const palabra of palabrasClave) {
-    const palabraLimpia = quitarTildes(palabra.trim().toLowerCase());
+    const palabraLimpia = normalizarTextoClave(palabra);
     if (palabraLimpia.length > 0 && descripcionNormalizada.includes(palabraLimpia)) {
       return palabra;
     }
   }
   return undefined;
+}
+
+function normalizarTextoClave(texto: string): string {
+  return quitarTildes(texto.toLowerCase())
+    .replace(/\bde\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 function buscarCoincidenciaFueraDeTolerancia(
