@@ -65,7 +65,7 @@ export const DialogoCargarArchivo: React.FC<DialogoCargarArchivoProps> = ({
   const tieneEncabezado = detectarSiEsEncabezado(filasActuales[0] ?? []);
   const mapeoDetectado = inferirMapeoColumnas(filasActuales, tieneEncabezado);
   const mapeo = mostrarMapeo
-    ? { ...mapeoManual, indiceColumnaDebito: mapeoDetectado.indiceColumnaDebito, indiceColumnaCredito: mapeoDetectado.indiceColumnaCredito }
+    ? mapeoManual
     : { ...mapeoDetectado, tieneEncabezado };
 
   const confirmarCarga = () => {
@@ -220,7 +220,13 @@ export const DialogoCargarArchivo: React.FC<DialogoCargarArchivoProps> = ({
               mostrarMapeo={mostrarMapeo}
               onToggleMapeo={() => setMostrarMapeo(!mostrarMapeo)}
               mapeo={mapeo}
-              onChangeMapeo={setMapeoManual}
+              onChangeMapeo={(nuevoMapeo) => {
+                setMapeoManual(
+                  nuevoMapeo.indiceColumnaValor !== mapeo.indiceColumnaValor
+                    ? { ...nuevoMapeo, indiceColumnaDebito: undefined, indiceColumnaCredito: undefined }
+                    : nuevoMapeo
+                );
+              }}
               resumenConteo={`${filasActuales.length} filas detectadas`}
               selectorExtra={selectorHoja}
             />

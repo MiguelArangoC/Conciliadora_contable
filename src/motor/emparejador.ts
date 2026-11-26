@@ -79,17 +79,61 @@ export function emparejarPartidas(
 
 function construirParesCandidatos(contexto: ContextoGrupoValor): ParCandidato[] {
   const pares: ParCandidato[] = [];
+  if (contexto.toleranciaDias < 0 || contexto.grupoAuxiliar.length === 0 || contexto.grupoExtracto.length === 0) return pares;
 
-  for (const auxiliar of contexto.grupoAuxiliar) {
-    for (const extracto of contexto.grupoExtracto) {
-      const diferenciaDias = Math.abs(auxiliar.diasEpoch - extracto.diasEpoch);
-      if (diferenciaDias <= contexto.toleranciaDias) {
+  const auxiliares = [...contexto.grupoAuxiliar].sort((a, b) => a.filaOrigen - b.filaOrigen);
+  const extractosPorDia = new Map<number, PartidaValida[]>();
+  for (const extracto of contexto.grupoExtracto) {
+    const grupo = extractosPorDia.get(extracto.diasEpoch) ?? [];
+    grupo.push(extracto);
+    extractosPorDia.set(extracto.diasEpoch, grupo);
+  }
+  for (const grupo of extractosPorDia.values()) {
+    grupo.sort((a, b) => a.filaOrigen - b.filaOrigen);
+  }
+
+  const diasAuxiliares = auxiliares.map((partida) => partida.diasEpoch);
+  const diasExtracto = contexto.grupoExtracto.map((partida) => partida.diasEpoch);
+  const diferenciaMaxima = Math.min(
+    Math.floor(contexto.toleranciaDias),
+    Math.max(Math.max(...diasAuxiliares), Math.max(...diasExtracto)) -
+      Math.min(Math.min(...diasAuxiliares), Math.min(...diasExtracto))
+  );
+
+  // Producir directamente el orden RF-08: diferencia, fila auxiliar y fila extracto.
+  for (let diferenciaDias = 0; diferenciaDias <= diferenciaMaxima; diferenciaDias++) {
+    for (const auxiliar of auxiliares) {
+      const primera = extractosPorDia.get(auxiliar.diasEpoch - diferenciaDias) ?? [];
+      const segunda = diferenciaDias === 0
+        ? []
+        : extractosPorDia.get(auxiliar.diasEpoch + diferenciaDias) ?? [];
+      for (const extracto of combinarPorFila(primera, segunda)) {
         pares.push({ auxiliar, extracto, diferenciaDias });
       }
     }
   }
-
   return pares;
+}
+
+function combinarPorFila(
+  primera: readonly PartidaValida[],
+  segunda: readonly PartidaValida[]
+): PartidaValida[] {
+  const resultado: PartidaValida[] = [];
+  let indicePrimera = 0;
+  let indiceSegunda = 0;
+  while (indicePrimera < primera.length || indiceSegunda < segunda.length) {
+    const partidaPrimera = primera[indicePrimera];
+    const partidaSegunda = segunda[indiceSegunda];
+    if (!partidaSegunda || (partidaPrimera && partidaPrimera.filaOrigen <= partidaSegunda.filaOrigen)) {
+      resultado.push(partidaPrimera!);
+      indicePrimera++;
+    } else {
+      resultado.push(partidaSegunda);
+      indiceSegunda++;
+    }
+  }
+  return resultado;
 }
 
 /**
@@ -112,16 +156,26 @@ function asignarEmparejamientoMaximo(
   estado: EstadoAsignacion
 ): void {
   const candidatosPorAuxiliar = new Map<string, ParCandidato[]>();
-  for (const candidato of paresCandidatos) {
+  const asignacionPorExtracto = new Map<string, ParCandidato>();
+  const auxiliaresAsignados = new Set<string>();
+
+  // Fase 1 (RF-08): asignación voraz por menor diferencia de días y orden de aparición.
+  const ordenados = paresCandidatos;
+  // Al agrupar desde la lista ya ordenada, cada auxiliar conserva sus candidatos
+  // por prioridad sin volver a ordenar todos los grupos por separado.
+  for (const candidato of ordenados) {
     const candidatos = candidatosPorAuxiliar.get(candidato.auxiliar.id) ?? [];
     candidatos.push(candidato);
     candidatosPorAuxiliar.set(candidato.auxiliar.id, candidatos);
-  }
-  for (const candidatos of candidatosPorAuxiliar.values()) {
-    candidatos.sort(compararParesPorPrioridad);
+
+    if (!auxiliaresAsignados.has(candidato.auxiliar.id) && !asignacionPorExtracto.has(candidato.extracto.id)) {
+      asignacionPorExtracto.set(candidato.extracto.id, candidato);
+      auxiliaresAsignados.add(candidato.auxiliar.id);
+    }
   }
 
-  const asignacionPorExtracto = new Map<string, ParCandidato>();
+  // Fase 2: caminos aumentantes SOLO para quienes quedaron sin pareja. Así solo se
+  // reubica una pareja cuando es necesario para conciliar una partida más.
   const asignar = (auxiliar: PartidaValida, extractosVisitados: Set<string>): boolean => {
     for (const candidato of candidatosPorAuxiliar.get(auxiliar.id) ?? []) {
       const idExtracto = candidato.extracto.id;
@@ -137,7 +191,8 @@ function asignarEmparejamientoMaximo(
   };
 
   for (const auxiliar of [...grupoAuxiliar].sort((a, b) => a.filaOrigen - b.filaOrigen)) {
-    asignar(auxiliar, new Set<string>());
+    if (auxiliaresAsignados.has(auxiliar.id)) continue;
+    if (asignar(auxiliar, new Set<string>())) auxiliaresAsignados.add(auxiliar.id);
   }
 
   const asignaciones = [...asignacionPorExtracto.values()].sort(compararParesPorPrioridad);

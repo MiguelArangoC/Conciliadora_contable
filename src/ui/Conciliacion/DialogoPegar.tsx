@@ -34,7 +34,7 @@ export const DialogoPegar: React.FC<DialogoPegarProps> = ({ origen, onCerrar, on
   const tieneEncabezado = detectarSiEsEncabezado(matriz[0] ?? []);
   const mapeoDetectado = inferirMapeoColumnas(matriz, tieneEncabezado);
   const mapeo: MapeoColumnas = mostrarOpcionesAvanzadas
-    ? { ...mapeoManual, indiceColumnaDebito: mapeoDetectado.indiceColumnaDebito, indiceColumnaCredito: mapeoDetectado.indiceColumnaCredito }
+    ? mapeoManual
     : { ...mapeoDetectado, tieneEncabezado };
   const maxColumnas = Math.max(...filasMuestra.map((fila) => fila.length), 3);
 
@@ -111,9 +111,20 @@ export const DialogoPegar: React.FC<DialogoPegarProps> = ({ origen, onCerrar, on
               filasMuestra={filasMuestra}
               maxColumnas={maxColumnas}
               mostrarMapeo={mostrarOpcionesAvanzadas}
-              onToggleMapeo={() => setMostrarOpcionesAvanzadas(!mostrarOpcionesAvanzadas)}
+              onToggleMapeo={() => {
+                if (!mostrarOpcionesAvanzadas) {
+                  setMapeoManual({ ...mapeoDetectado, tieneEncabezado });
+                }
+                setMostrarOpcionesAvanzadas(!mostrarOpcionesAvanzadas);
+              }}
               mapeo={mapeo}
-              onChangeMapeo={setMapeoManual}
+              onChangeMapeo={(nuevoMapeo) => {
+                setMapeoManual(
+                  nuevoMapeo.indiceColumnaValor !== mapeo.indiceColumnaValor
+                    ? { ...nuevoMapeo, indiceColumnaDebito: undefined, indiceColumnaCredito: undefined }
+                    : nuevoMapeo
+                );
+              }}
               resumenConteo={`Vista previa (${lineas.length} filas detectadas)`}
             />
           )}

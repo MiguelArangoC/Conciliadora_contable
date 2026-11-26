@@ -174,7 +174,7 @@ export function inferirMapeoColumnas(
   const indiceDescripcionEncabezado = buscarIndice((h) => /descripcion|concepto|detalle|referencia/.test(h));
   const indiceDebito = buscarIndice((h) => /^(debito|debitos|debe|debit)(cop|pesos|valor)?$/.test(h));
   const indiceCredito = buscarIndice((h) => /^(credito|creditos|haber|credit)(cop|pesos|valor)?$/.test(h));
-  const indiceValor = buscarIndice((h) => /^(valor|monto|importe|valortransaccion|valoroperacion)$/.test(h));
+  const indiceValor = buscarIndice((h) => /^(valor|monto|importe)/.test(h));
   const totalColumnas = Math.max(...filas.slice(0, 10).map((f) => f.length), 3);
 
   let colFecha = indiceFechaEncabezado >= 0 ? indiceFechaEncabezado : 0;
@@ -220,8 +220,13 @@ function calcularValorRaw(fila: readonly string[], mapeo: MapeoColumnas): string
   }
   const debito = fila[mapeo.indiceColumnaDebito ?? -1]?.trim() ?? '';
   const credito = fila[mapeo.indiceColumnaCredito ?? -1]?.trim() ?? '';
-  if (debito && debito !== '0') return debito.startsWith('-') ? debito : `-${debito}`;
+  if (!esCeldaVaciaOCero(debito)) return debito.startsWith('-') ? debito : `-${debito}`;
   return credito;
+}
+
+/** Celda vacía, guion o cero ("0", "0,00", "0.00"): así exportan los bancos la columna sin movimiento. */
+function esCeldaVaciaOCero(texto: string): boolean {
+  return /^[\s\-–—]*$/.test(texto) || /^[+-]?\$?\s*0+([.,]0+)?$/.test(texto);
 }
 
 function pareceFecha(texto: string): boolean {
